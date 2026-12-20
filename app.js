@@ -172,6 +172,13 @@ function init() {
     initCharts();
     updateActorValidationUI();
     attachScreenEvents();
+    // Un autre joueur commence un autre relevé : celui du précédent reste dans sa fiche.
+    const change = () => { carnetStarted = false; resetGameData(); };
+    CarnetKit.slots([
+        { input: '#p1Name', classe: '#classInput', label: 'Joueur 1', change },
+        { input: '#p2Name', classe: '#classInput', label: 'Joueur 2', change },
+        { input: '#obsName', label: 'Observateur', groups: false }
+    ]);
 }
 
 document.addEventListener('DOMContentLoaded', init);
@@ -625,6 +632,7 @@ function redo() {
 }
 
 function resetGameData() {
+    CarnetKit.run();
     state.scores = { p1: 0, p2: 0 };
     state.stats = {
         p1: { center: 0, extreme: 0, corner: 0, other: 0, fault: 0 },
@@ -654,6 +662,27 @@ function updateDashboard() {
     els.dashScore2.textContent = state.scores.p2;
     els.dashRatio1.textContent = `Ratio : ${calcRatio('p1')}%`;
     els.dashRatio2.textContent = `Ratio : ${calcRatio('p2')}%`;
+    sendToCarnet();
+}
+
+// Ouverte depuis le carnet EPS : chaque joueur (ou membre de l'équipe) retrouve ses zones dans sa fiche.
+let carnetStarted = false;
+function sendToCarnet() {
+    if (!state.history.length && !carnetStarted) return;
+    carnetStarted = state.history.length > 0;
+    const sport = (SPORT_ARCHITECTURE[state.sport] || {}).label || 'Raquettes';
+    const names = { centre: 'Centre', exterieur: 'Extérieur', coins: 'Coins', autres: 'Autres', fautes: 'Fautes' };
+    ['p1', 'p2'].forEach((key, index) => {
+        const other = key === 'p1' ? 'p2' : 'p1';
+        CarnetKit.result(`Joueur ${index + 1}`, `${sport} · ${state.scores[key]} – ${state.scores[other]} points`, {
+            badges: [`${calcRatio(key)} % hors du centre`],
+            details: [
+                ...Object.entries(summarizeZonesForPlayer(key)).map(([zone, n]) => ({ group: 'Impacts', label: names[zone], value: String(n) })),
+                { group: 'Match', label: 'Contre', value: state.names[other] },
+                ...(state.names.obs && state.names.obs !== OBSERVER_DEFAULT ? [{ group: 'Match', label: 'Observateur', value: state.names.obs }] : [])
+            ]
+        });
+    });
 }
 
 function updateButtons() {
